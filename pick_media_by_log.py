@@ -1,5 +1,5 @@
 """
-脚本名称: Move.py
+脚本名称: pick_media_by_log.py
 脚本作用:
     配合 ExifTool 等元数据修复工具生成的日志文件使用，根据日志中的“匹配特征”
     筛选出有特定问题（如报错或警告）的媒体文件，并从源目录中找出所有同名文件
@@ -13,7 +13,9 @@
     一并复制出来。
 
 注意:
-    本脚本实际执行的是“复制”操作 (shutil.copy2)，不会删除源目录中的原始文件。
+    本脚本支持两种模式：
+      1 = 复制 (shutil.copy2)，保留源目录中的原始文件；
+      2 = 移动 (shutil.move)，文件会从源目录移走。
 """
 
 import re
@@ -51,6 +53,18 @@ def main():
             print("错误：匹配特征不能为空。")
             return
 
+        # 询问处理方式：1 = 复制，2 = 移动
+        mode_input = input("请选择处理方式 (输入 1=复制, 2=移动): ").strip()
+        if mode_input == '1':
+            MODE = 'copy'
+            MODE_NAME = '复制'
+        elif mode_input == '2':
+            MODE = 'move'
+            MODE_NAME = '移动'
+        else:
+            print("错误：只能输入 1（复制）或 2（移动）。")
+            return
+
         # 2. 列出参数，等待用户输入 yes 确认后正式工作
         print("\n" + "-" * 40)
         print("请确认以下运行参数：")
@@ -58,6 +72,7 @@ def main():
         print(f"  源文件目录   : {SOURCE_BASE}")
         print(f"  目标保存目录 : {OUTPUT_BASE}")
         print(f"  日志匹配特征 : {keyword}")
+        print(f"  处理方式     : {MODE_NAME}")
         print("-" * 40)
 
         start_confirm = input("确认参数无误并开始正式工作？(输入 yes 确认，其他任意输入取消): ").strip().lower()
@@ -70,7 +85,11 @@ def main():
             return
 
         # 稳健的文件名提取正则，支持 PNG, WEBP 等
-        filename_regex = re.compile(r'\./([^/\s]+\.(?:HEIC|JPG|JPEG|PNG|MOV|MP4|ARW|CR2|WEBP))', re.IGNORECASE)
+        # 兼容两种日志写法：
+        #   1) ExifTool 风格: ./IMG_1038.HEIC
+        #   2) 批量修复日志风格: 成功: IMG_1038.jpeg -> F:\...\IMG_1038.JPG
+        # 反斜杠与斜杠、空白均视为路径分隔，避免把整条输出路径当成文件名。
+        filename_regex = re.compile(r'([^/\\\s]+\.(?:HEIC|JPG|JPEG|PNG|MOV|MP4|ARW|CR2|WEBP))', re.IGNORECASE)
         
         # 使用集合去重文件名主体（不含后缀）
         matched_stems = set()
@@ -107,37 +126,40 @@ def main():
             if os.path.splitext(f)[0].lower() in matched_stems_lower
         )
 
-        print(f"待复制的文件总数 (含所有格式后缀): {len(files_to_copy)}")
+        print(f"待{MODE_NAME}的文件总数 (含所有格式后缀): {len(files_to_copy)}")
         print("-" * 30)
         
         if not files_to_copy:
             print("在源目录中未找到对应的物理文件。")
             return
 
-        # 列出待复制文件列表供用户核对
-        print("待复制文件列表：")
+        # 列出待处理文件列表供用户核对
+        print(f"待{MODE_NAME}文件列表：")
         for idx, file_name in enumerate(files_to_copy, 1):
             print(f"  {idx}. {file_name}")
         print("-" * 30)
 
         # 5. 确认复制阶段
-        confirm = input(f"\n确认复制以上 {len(files_to_copy)} 个文件到 '{OUTPUT_BASE}'? (输入 yes 确认，其他任意输入取消): ").strip().lower()
-        
+        confirm = input(f"\n确认{MODE_NAME}以上 {len(files_to_copy)} 个文件到 '{OUTPUT_BASE}'? (输入 yes 确认，其他任意输入取消): ").strip().lower()
+
         if confirm == 'yes':
             if not os.path.exists(OUTPUT_BASE):
                 os.makedirs(OUTPUT_BASE)
-            
+
             success = 0
             for file_name in files_to_copy:
                 src = os.path.join(SOURCE_BASE, file_name)
                 dst = os.path.join(OUTPUT_BASE, file_name)
                 try:
-                    shutil.copy2(src, dst)
+                    if MODE == 'move':
+                        shutil.move(src, dst)
+                    else:
+                        shutil.copy2(src, dst)
                     success += 1
                 except Exception as e:
-                    print(f"复制失败 {file_name}: {e}")
-            
-            print(f"\n任务完成！成功复制: {success} 个文件。")
+                    print(f"{MODE_NAME}失败 {file_name}: {e}")
+
+            print(f"\n任务完成！成功{MODE_NAME}: {success} 个文件。")
         else:
             print("操作已取消。")
 

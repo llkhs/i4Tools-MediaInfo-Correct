@@ -13,6 +13,7 @@
 
 import logging
 import os
+import shutil
 
 LOG_FILENAME = "1alog-batch_fix_ext_by_header.txt"
 # HEIF/HEIC 常见 ISO BMFF 品牌标识 (位于文件第 8~12 字节)
@@ -60,6 +61,28 @@ def get_target_folder() -> str:
         print(f"错误: 目录不存在或不可访问 -> {target_dir}，请重新输入。\n")
 
 
+def get_output_folder() -> str | None:
+    """提示用户输入修改后文件的导出目录，直接回车表示在原目录直接修改。"""
+    user_input = input(
+        "请输入修改后文件的导出目录（直接回车表示在原目录直接修改，无备份，原文件名将丢失）:\n> "
+    ).strip()
+
+    if user_input:
+        output_dir = user_input.strip("\"'").strip()
+        output_dir = os.path.abspath(output_dir)
+        return output_dir
+    return None
+
+
+def confirm_inplace_rename() -> bool:
+    """询问用户是否确定直接在原目录修改文件。"""
+    confirm = input(
+        "警告：您选择在原目录直接修改文件，没有备份，原文件名将丢失。\n"
+        "确认要继续吗？(输入 yes 确认，其他任意输入取消): "
+    ).strip().lower()
+    return confirm == "yes"
+
+
 def get_real_ext(file_path: str) -> str | None:
     """读取文件头魔数，返回图片真实扩展名；非支持格式返回 None。"""
     try:
@@ -84,14 +107,34 @@ def get_real_ext(file_path: str) -> str | None:
 
 def main() -> None:
     folder = get_target_folder()
+    output_folder = get_output_folder()
+
+    inplace = output_folder is None
+    if inplace:
+        if not confirm_inplace_rename():
+            print("操作已取消。")
+            return
+        logging.info("模式：在原目录直接修改（无备份，原文件名将丢失）")
+    else:
+        try:
+            os.makedirs(output_folder, exist_ok=True)
+        except Exception as e:
+            print(f"错误: 无法创建导出目录 -> {output_folder}: {e}")
+            return
+        logging.info(f"模式：将修改后的文件导出至 -> {output_folder}")
+
     log_path = setup_logging(folder)
     script_path = os.path.abspath(__file__)
 
     renamed_count = 0
+    copied_count = 0
     skipped_conflict = 0
+    skipped_nochange = 0
 
     logging.info("--- 开始处理文件 ---")
-    logging.info(f"目标目录: {folder}")
+    logging.info(f"源目录: {folder}")
+    if output_folder:
+        logging.info(f"导出目录: {output_folder}")
 
     for filename in sorted(os.listdir(folder)):
         path = os.path.join(folder, filename)
@@ -111,28 +154,53 @@ def main() -> None:
 
         # 忽略大小写检查后缀是否已匹配
         if filename.upper().endswith(real_ext):
+            skipped_nochange += 1
             continue
 
         stem, _ = os.path.splitext(path)
-        new_path = stem + real_ext
-        new_name = os.path.basename(new_path)
+        new_name = os.path.basename(stem) + real_ext
 
-        # 处理重名冲突（排除仅大小写不同的情况，此处因上面已忽略大小写判断，只会出现不同原后缀冲突）
-        if os.path.exists(new_path):
-            logging.warning(f"跳过（目标文件已存在）: {filename} -> {new_name}")
-            skipped_conflict += 1
-            continue
+        if inplace:
+            # 原地重命名模式：直接修改源文件，无备份
+            new_path = stem + real_ext
 
-        try:
-            os.rename(path, new_path)
-            logging.info(f"成功: {filename} -> {new_name}")
-            renamed_count += 1
-        except Exception as e:
-            logging.error(f"重命名失败 {filename}: {e}")
+            # 处理重名冲突（排除仅大小写不同的情况，此处因上面已忽略大小写判断，只会出现不同原后缀冲突）
+            if os.path.exists(new_path):
+                logging.warning(f"跳过（目标文件已存在）: {filename} -> {new_name}")
+                skipped_conflict += 1
+                continue
 
-    logging.info(
-        f"--- 处理完成，共重命名 {renamed_count} 个文件，冲突跳过 {skipped_conflict} 个 ---"
-    )
+            try:
+                os.rename(path, new_path)
+                logging.info(f"成功: {filename} -> {new_name}")
+                renamed_count += 1
+            except Exception as e:
+                logging.error(f"重命名失败 {filename}: {e}")
+        else:
+            # 导出模式：复制到输出目录并重命名，保留原文件
+            dst_path = os.path.join(output_folder, new_name)
+
+            if os.path.exists(dst_path):
+                logging.warning(f"跳过（导出目标文件已存在）: {filename} -> {new_name}")
+                skipped_conflict += 1
+                continue
+
+            try:
+                shutil.copy2(path, dst_path)
+                logging.info(f"成功: {filename} -> {os.path.join(output_folder, new_name)}")
+                copied_count += 1
+            except Exception as e:
+                logging.error(f"复制失败 {filename}: {e}")
+
+    logging.info("--- 处理完成 ---")
+    if inplace:
+        logging.info(
+            f"共重命名 {renamed_count} 个文件，冲突跳过 {skipped_conflict} 个，无需修改 {skipped_nochange} 个"
+        )
+    else:
+        logging.info(
+            f"共复制 {copied_count} 个文件，冲突跳过 {skipped_conflict} 个，无需修改 {skipped_nochange} 个"
+        )
     logging.info(f"日志文件已保存至: {log_path}")
 
 
