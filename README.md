@@ -12,9 +12,9 @@ It primarily relies on the file header magic numbers to correct the filename ext
 
 ## 脚本的测试结果
 
-### 生成脚本：`F:\abc\generate_test_files.py`
+### 生成测试文件：[`generate_test_files.py`](https://github.com/llkhs/i4Tools-MediaInfo-Correct/blob/master/generate_test_files.py)
 
-运行后在当前目录下创建：
+运行脚本后在当前目录下创建：
 
 ```
 F:\abc\
@@ -47,18 +47,14 @@ F:\abc\
     └── generate_test_files_log.txt   ← 生成脚本自己的运行日志
 ```
 
-### 三个脚本的适用性验证
+## 三个脚本对于测试文件的执行结果：
 
-| 脚本 | 测试重点 | 结果 |
-|------|---------|------|
-| `batch_fix_ext_by_header.py` | `fake_heic_is_jpg.heic`（`.heic` 后缀但 JPG 魔数）→ 正确重命名为 `.JPG` | ✅ 通过 |
-
-最终目录状态确认如下：
+### [`batch_fix_ext_by_header.py`](https://github.com/llkhs/i4Tools-MediaInfo-Correct/blob/master/batch_fix_ext_by_header.py)：自动修正错误或缺失的文件扩展名
 
 | 文件（测试前） | 文件头 | 测试后结果 | 说明 |
 |---|---|---|---|
-| `fake_heic_jpg.heic` | `FF D8 FF` (JPG) | ✅ `fake_heic_jpg.JPG` | 你的核心场景：`.heic` 后缀但实为 JPG，被正确修正 |
-| `fake_heic_jpg2.HEIC` | `FF D8 FF` (JPG) | ✅ `fake_heic_jpg2.JPG` | 大写 `.HEIC`，同理被修正 |
+| `fake_heic_is_jpg.heic` | `FF D8 FF` (JPG) | ✅ `fake_heic_jpg.JPG` | 你的核心场景：`.heic` 后缀但实为 JPG，被正确修正 |
+| `fake_heic_is_jpg2.HEIC` | `FF D8 FF` (JPG) | ✅ `fake_heic_jpg2.JPG` | 大写 `.HEIC`，同理被修正 |
 | `unknown.dat` | `FF D8 FF` (JPG) | ✅ `unknown.JPG` | 非图片后缀但实为 JPG，也被修正 |
 | `real_photo.jpg` | `FF D8 FF` (JPG) | 不变（跳过） | 后缀已正确 |
 | `real_image.png` | `89PNG...` (PNG) | 不变（跳过） | 后缀已正确 |
@@ -67,8 +63,9 @@ F:\abc\
 
 | 脚本 | 测试重点 | 结果 |
 |-------|----------|---------|
-| `pick_media_by_log.py` | 日志关键词 `Invalid XMP` 命中 → 复制 `EVENT_*` 和 `IMG_*` 的全部同名后缀文件（5 个） | ✅ 通过 |
-| `batch_fix_exif_date_from_filename.py` | 文件名 `YYYY_MM_DD_HH_MM_SS` 时间戳被正确解析，6 个真实媒体格式文件成功处理 | ✅ 通过 |
+| [`batch_fix_exif_date_from_filename.py`](https://github.com/llkhs/i4Tools-MediaInfo-Correct/blob/master/batch_fix_exif_date_from_filename.py) | 文件名 `YYYY_MM_DD_HH_MM_SS` 时间戳被正确解析，6 个真实媒体格式文件成功处理 | ✅ 通过 |
+| [`pick_media_by_log.py`](https://github.com/llkhs/i4Tools-MediaInfo-Correct/blob/master/pick_media_by_log.py) | 日志关键词 `Invalid XMP` 命中 → 复制 `EVENT_*` 和 `IMG_*` 的全部同名后缀文件（5 个） | ✅ 通过 |
+
 
 ---
 ## 🔴警告：请使用副本去操作修正，本项目无法保证100%正确修正文件，若出现文件丢失，本项目概不负责！
